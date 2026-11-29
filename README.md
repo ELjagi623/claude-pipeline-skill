@@ -46,6 +46,7 @@ Each sub-agent has its own **independent context window**. Without `/pipeline`, 
 - **Ask during planning, never during execution**: clarifying questions come all at once, with recommended answers. After the plan is final the run is unattended; read `.pipeline/SUMMARY.md` when you are back.
 - **Replans when stuck**: repeated failures trigger the planner to switch approach, reorder, split, or descope.
 - **Bounded loops**: at most 3 fix rounds per test batch and 2 replans per stage; leftovers are recorded and the run moves on.
+- **Pauses before the quota runs out** (Claude desktop app only): no new task is dispatched once the 5-hour limit is above 90% (80% before dispatching two or more agents in parallel) or the weekly limit is above 90%; the same conversation is woken after the reset. See [Quota check](#quota-check).
 
 ## Token-efficient testing
 
@@ -57,7 +58,8 @@ In real runs, testing agents consumed about 40% of all tokens, with single round
 | `acceptance` script | Every developer ships a one-command script (for example `npm run acceptance`) that checks the acceptance criteria and prints a PASS/FAIL table. Gaps are listed as "not covered by acceptance". |
 | Fill the gaps only | Testers run `acceptance` first, trust existing automated tests, and verify only what it does not cover. No mutation checks, no multi-timezone sweeps, no repeated full-suite runs. A suspected flaky case is re-run 3 times, alone. |
 | Fixed checklist and budget | About 25 items per tester, each with "how to verify / pass criteria", within 30–40 minutes. On timeout the tester writes the report with unverified items marked. Reports contain only the PASS/FAIL table, failure details, and screenshot paths. |
-| Parallel testers | For projects with a UI, a data/API tester and a UI/visual tester run at the same time. This is the one exception to "one sub-agent at a time". |
+| Parallel testers | For projects with a UI, a data/API tester and a UI/visual tester run at the same time. This is one exception to "one sub-agent at a time". |
+| Parallel mode (opt-in) | Only when you ask for it in the start command (for example `/pipeline parallel …`) and the project is a git repo with at least one commit. The planner marks each stage's file scope and parallel waves; each stage in a wave gets its own git worktree and developer, at most 2 at a time. Stages are merged in order into an integration branch (a subagent resolves conflicts), tested there as a batch, and the integration branch is left for you to merge. Off by default. |
 | Fix once, retest failures | Failures from the whole batch go to the developer in one round. Retests cover only the failed items, and only the scope that failed. |
 | Batch-scoped reuse | Testers are reused across retests within a batch and replaced for the next batch. |
 
@@ -177,10 +179,20 @@ If the plan has questions that would **materially change the product**, they are
 - **Red lines**: anything that needs your accounts, keys, paid services, `git push`, deployment, or deleting files outside the project is never done for you. It builds what it can with mock data and placeholder config and lists the rest for you.
 - **When it finishes**, open `.pipeline/SUMMARY.md` for how to run the result, per-stage outcomes, plan adjustments, items for you, and the key decisions made on your behalf.
 
+### Quota check
+
+Before dispatching any task, the orchestrator looks at your plan usage (usually read when the previous sub-agent returns, at little cost):
+
+- **Pause when**: the 5-hour limit is above 90% (above 80% if two or more agents are about to run in parallel), or a weekly limit is above 90%. The result in hand is still recorded; only the next task is held back.
+- **Resume**: a scheduled job wakes the same conversation about 1 minute after the reset (2 minutes later still if that lands on :00 or :30). It re-checks usage, then carries on with the next step. A sub-agent cut off by the limit is handled the same way and asked to continue after the reset.
+- **Requirements**: the job lives only in the current session, so **keep the Claude app open and the computer awake**. If the job is lost, run `/pipeline 继续` after the reset.
+- Reading usage relies on a Claude desktop app tool. Where it is unavailable, the check is skipped and the run continues.
+- The check happens only between tasks, so one long task can still exhaust the quota midway.
+
 > [!IMPORTANT]
 > Before running overnight, make sure that:
 > 1. Claude Code's permission mode is **auto**; otherwise it pauses for approvals.
-> 2. Your computer will not go to sleep (use "keep awake" in the Claude desktop app, or disable sleep in system power settings).
+> 2. Your computer will not go to sleep. Disable sleep in system power settings (the app's "keep awake" may not last through a long quota wait).
 
 ## How it works
 
@@ -215,6 +227,10 @@ For the full architecture, communication protocol, context management, and desig
 | `MAX_REPLAN` | `SKILL.md` | 2 | Max replans per stage before it is recorded as a leftover |
 | `ROTATE_EVERY` | `SKILL.md` | 3 | Stages a developer serves before being replaced |
 | `TEST_BATCH` | `SKILL.md` | 3 | Stages per test batch (a "test immediately" stage closes a batch early) |
+| `LIMIT_5H` | `SKILL.md` | 90% | Pause above this 5-hour usage |
+| `LIMIT_5H_PARALLEL` | `SKILL.md` | 80% | 5-hour threshold used before dispatching two or more agents in parallel (parallel testers or a parallel development wave) |
+| `PARALLEL_MAX` | `SKILL.md` | 2 | Max developers running at once in a parallel wave (parallel mode only) |
+| `LIMIT_WEEK` | `SKILL.md` | 90% | Pause above this weekly usage |
 | `model` | header of each agent file | `inherit` | For example set to `sonnet` to save cost |
 
 The install scripts also honor two environment variables: `PIPELINE_REF` (branch or tag to download, default `main`) and `CLAUDE_CONFIG_DIR` (Claude Code config directory, default `~/.claude`).
