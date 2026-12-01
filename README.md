@@ -74,36 +74,41 @@ Files go to your user-level config directory `~/.claude/`, so one install works 
 
 ### Option 1: one-line install (recommended)
 
+These commands install the **English** version. Without `PIPELINE_LANG=en`, the scripts install the Chinese version.
+
 **macOS / Linux**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.sh | PIPELINE_LANG=en bash
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-irm https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.ps1 | iex
+$env:PIPELINE_LANG='en'; irm https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.ps1 | iex
 ```
 
 ### Option 2: download a release
 
 1. Download [claude-pipeline-skill.zip](https://github.com/ELjagi623/claude-pipeline-skill/releases/latest/download/claude-pipeline-skill.zip) and unzip it.
 2. Run inside the extracted folder:
-   - macOS / Linux: `bash install.sh`
-   - Windows: `powershell -ExecutionPolicy Bypass -File .\install.ps1`
+   - macOS / Linux: `PIPELINE_LANG=en bash install.sh`
+   - Windows (PowerShell): `$env:PIPELINE_LANG='en'; powershell -ExecutionPolicy Bypass -File .\install.ps1`
 
 ### Option 3: copy manually
 
 | File in this repo | Copy to |
 |---|---|
-| `skills/pipeline/SKILL.md` | `~/.claude/skills/pipeline/SKILL.md` |
-| `skills/pipeline/roles/planner.md` | `~/.claude/skills/pipeline/roles/planner.md` |
-| `skills/pipeline/roles/developer.md` | `~/.claude/skills/pipeline/roles/developer.md` |
-| `skills/pipeline/roles/tester.md` | `~/.claude/skills/pipeline/roles/tester.md` |
+| `en/skills/pipeline/SKILL.md` | `~/.claude/skills/pipeline/SKILL.md` |
+| `en/skills/pipeline/roles/planner.md` | `~/.claude/skills/pipeline/roles/planner.md` |
+| `en/skills/pipeline/roles/developer.md` | `~/.claude/skills/pipeline/roles/developer.md` |
+| `en/skills/pipeline/roles/tester.md` | `~/.claude/skills/pipeline/roles/tester.md` |
+
+> [!NOTE]
+> The skill comes in two languages: English in `en/skills/pipeline/` and Chinese in `skills/pipeline/`. Both install to the same place, so only one is active at a time. Don't switch language in the middle of a run: each version uses its own field names in `.pipeline/`.
 
 > [!TIP]
-> To use it in a single project only, copy the `skills/pipeline/` folder (including `roles/`) into that project's `.claude/skills/` instead.
+> To use it in a single project only, copy the `en/skills/pipeline/` folder (including `roles/`) into that project's `.claude/skills/` instead, so you get `.claude/skills/pipeline/`.
 
 > [!IMPORTANT]
 > Start a **new Claude Code session** after installing so the skill is picked up.
@@ -113,7 +118,7 @@ irm https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/insta
 Send this repository URL to Claude Code (or any agent that can run commands) and ask it to install it:
 
 ```text
-Install this for me: https://github.com/ELjagi623/claude-pipeline-skill
+Install the English version of this for me: https://github.com/ELjagi623/claude-pipeline-skill
 ```
 
 ### Instructions for AI agents
@@ -122,15 +127,16 @@ Install this for me: https://github.com/ELjagi623/claude-pipeline-skill
 
 1. **Detect the OS** and run the matching one-liner (it downloads and installs 4 files into the user's Claude Code config directory):
    - macOS / Linux / Git Bash on Windows:
-     `curl -fsSL https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.sh | bash`
+     `curl -fsSL https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.sh | PIPELINE_LANG=en bash`
    - Windows PowerShell:
-     `irm https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.ps1 | iex`
+     `$env:PIPELINE_LANG='en'; irm https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.ps1 | iex`
+   - If the user wants the Chinese version, leave `PIPELINE_LANG` unset.
 2. **Verify** these 4 files exist (`~` is the home directory; if `CLAUDE_CONFIG_DIR` is set, use it instead of `~/.claude`):
    - `~/.claude/skills/pipeline/SKILL.md`
    - `~/.claude/skills/pipeline/roles/planner.md`
    - `~/.claude/skills/pipeline/roles/developer.md`
    - `~/.claude/skills/pipeline/roles/tester.md`
-3. If downloading is not possible, use [Option 3](#option-3-copy-manually): read the 4 files from this repository and write them to the paths in the table, backing up any existing file first.
+3. If downloading is not possible, use [Option 3](#option-3-copy-manually): read the 4 files from this repository (under `en/` for English) and write them to the paths in the table, backing up any existing file first.
 4. **Tell the user** the install is done, that they must start a new Claude Code session, and then run `/pipeline <full requirements>`.
 5. Do not edit these 4 files and do not run `/pipeline` unless the user asks.
 
@@ -148,7 +154,7 @@ Open a new session in your project folder, then:
 | `/pipeline continue` | Resumes from where it stopped, even in a new session |
 
 > [!NOTE]
-> The skill's argument keywords are the Chinese words `状态` (status), `停止` (stop), and `继续` (continue). Type those for the keyword commands; the skill's prompts are written in Chinese.
+> These keywords belong to the English version. The Chinese version uses `状态` (status), `停止` (stop), `继续` (continue), and `并行` (parallel).
 
 ### Two ways to start
 
@@ -185,7 +191,7 @@ Before dispatching any task, the orchestrator looks at your plan usage (usually 
 
 - **Pause when**: the 5-hour limit is above 90% (above 80% if two or more agents are about to run in parallel), or a weekly limit is above 90%. The result in hand is still recorded; only the next task is held back.
 - **Resume**: a scheduled job wakes the same conversation about 1 minute after the reset (2 minutes later still if that lands on :00 or :30). It re-checks usage, then carries on with the next step. A sub-agent cut off by the limit is handled the same way and asked to continue after the reset.
-- **Requirements**: the job lives only in the current session, so **keep the Claude app open and the computer awake**. If the job is lost, run `/pipeline 继续` after the reset.
+- **Requirements**: the job lives only in the current session, so **keep the Claude app open and the computer awake**. If the job is lost, run `/pipeline continue` after the reset.
 - Reading usage relies on a Claude desktop app tool. Where it is unavailable, the check is skipped and the run continues.
 - The check happens only between tasks, so one long task can still exhaust the quota midway.
 
@@ -198,10 +204,10 @@ Before dispatching any task, the orchestrator looks at your plan usage (usually 
 
 | Role | File | Responsibility |
 |---|---|---|
-| Orchestrator | `skills/pipeline/SKILL.md` | Leads the project: plans the test batches, decides what runs next and when to test, judges results, records progress, reports to you. Writes no code. |
-| Planner | `skills/pipeline/roles/planner.md` | On standby throughout: creates or imports the plan, and adjusts it (change approach / reorder / split / descope) when development gets stuck. |
-| Developer | `skills/pipeline/roles/developer.md` | Implements one stage at a time, ships the `acceptance` script, fixes failures at the root cause. |
-| Tester | `skills/pipeline/roles/tester.md` | Runs `acceptance`, fills the gaps within a fixed checklist and time budget, reports PASS / FAIL. Never edits source (enforced by its prompt). |
+| Orchestrator | `en/skills/pipeline/SKILL.md` | Leads the project: plans the test batches, decides what runs next and when to test, judges results, records progress, reports to you. Writes no code. |
+| Planner | `en/skills/pipeline/roles/planner.md` | On standby throughout: creates or imports the plan, and adjusts it (change approach / reorder / split / descope) when development gets stuck. |
+| Developer | `en/skills/pipeline/roles/developer.md` | Implements one stage at a time, ships the `acceptance` script, fixes failures at the root cause. |
+| Tester | `en/skills/pipeline/roles/tester.md` | Runs `acceptance`, fills the gaps within a fixed checklist and time budget, reports PASS / FAIL. Never edits source (enforced by its prompt). |
 
 Agents **pass paths, not content**: messages carry instructions and file paths, while plans and reports live in the project's `.pipeline/` folder. A finished sub-agent returns only a four-line handoff (status, report path, key files, notes).
 
@@ -217,7 +223,7 @@ Agents **pass paths, not content**: messages carry instructions and file paths, 
 └─ reports/              per-stage dev reports and per-round, per-scope test reports
 ```
 
-For the full architecture, communication protocol, context management, and design trade-offs, see the [design document](docs/设计说明.md) (Chinese).
+For the full architecture, communication protocol, context management, and design trade-offs, see the [design document](en/docs/design.md) ([Chinese version](docs/设计说明.md)).
 
 ## Configuration
 
@@ -233,11 +239,11 @@ For the full architecture, communication protocol, context management, and desig
 | `LIMIT_WEEK` | `SKILL.md` | 90% | Pause above this weekly usage |
 | `model` | header of each agent file | `inherit` | For example set to `sonnet` to save cost |
 
-The install scripts also honor two environment variables: `PIPELINE_REF` (branch or tag to download, default `main`) and `CLAUDE_CONFIG_DIR` (Claude Code config directory, default `~/.claude`).
+The install scripts also honor three environment variables: `PIPELINE_LANG` (`en` or `zh`, default `zh`), `PIPELINE_REF` (branch or tag to download, default `main`) and `CLAUDE_CONFIG_DIR` (Claude Code config directory, default `~/.claude`).
 
 ## Update and uninstall
 
-**Update**: rerun the install command; old files are backed up automatically.
+**Update**: rerun the install command (keep `PIPELINE_LANG=en` for the English version); old files are backed up automatically.
 
 **Uninstall**: remove these files and folders.
 
@@ -246,4 +252,4 @@ rm -rf ~/.claude/skills/pipeline
 ```
 
 > [!NOTE]
-> Multi-stage, multi-round runs consume a lot of tokens, more so for larger projects. The rules live in prompts: models usually follow them, but they are not enforced in code. See [known limitations](docs/设计说明.md#10-已知限制) (Chinese).
+> Multi-stage, multi-round runs consume a lot of tokens, more so for larger projects. The rules live in prompts: models usually follow them, but they are not enforced in code. See [known limitations](en/docs/design.md#10-known-limitations).

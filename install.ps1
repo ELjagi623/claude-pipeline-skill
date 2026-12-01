@@ -8,6 +8,7 @@
 #   irm https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.ps1 | iex
 #
 # Optional environment variables:
+#   PIPELINE_LANG      prompt language: zh (Chinese, default) or en (English)
 #   PIPELINE_REF       branch or tag to download in standalone mode (default: main)
 #   CLAUDE_CONFIG_DIR  Claude Code config directory (default: ~/.claude)
 
@@ -16,6 +17,10 @@
     $ErrorActionPreference = 'Stop'
 
     $Repo = 'ELjagi623/claude-pipeline-skill'
+    $Lang = if ($env:PIPELINE_LANG) { $env:PIPELINE_LANG.ToLowerInvariant() } else { 'zh' }
+    if (@('zh', 'en') -notcontains $Lang) { throw "PIPELINE_LANG must be 'zh' or 'en' (got '$Lang')." }
+    # The English files live under en/ in the repo; both languages install to the same place.
+    $Prefix = if ($Lang -eq 'en') { 'en/' } else { '' }
     $Ref = if ($env:PIPELINE_REF) { $env:PIPELINE_REF } else { 'main' }
     $ClaudeDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
     $Files = @(
@@ -34,7 +39,7 @@
     $Src = $null
     if ($ScriptPath) {
         $dir = Split-Path -Parent $ScriptPath
-        if (Test-Path (Join-Path $dir 'skills/pipeline/SKILL.md')) { $Src = $dir }
+        if (Test-Path (Join-Path $dir ($Prefix + 'skills/pipeline/SKILL.md'))) { $Src = $dir }
     }
 
     $Tmp = $null
@@ -42,11 +47,11 @@
         if (-not $Src) {
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
             $Tmp = Join-Path ([IO.Path]::GetTempPath()) ('claude-pipeline-' + [guid]::NewGuid().ToString('N'))
-            Write-Host "Downloading $Repo@$Ref ..."
+            Write-Host "Downloading $Repo@$Ref ($Lang) ..."
             foreach ($f in $Files) {
-                $out = Join-Path $Tmp $f
+                $out = Join-Path $Tmp ($Prefix + $f)
                 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out) | Out-Null
-                Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/$Repo/$Ref/$f" -OutFile $out
+                Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/$Repo/$Ref/$Prefix$f" -OutFile $out
             }
             $Src = $Tmp
         }
@@ -59,7 +64,7 @@
                 Copy-Item $to "$to.bak.$stamp"
                 Write-Host "Backed up existing $to"
             }
-            Copy-Item (Join-Path $Src $f) $to -Force
+            Copy-Item (Join-Path $Src ($Prefix + $f)) $to -Force
             Write-Host "Installed $to"
         }
         foreach ($f in $Legacy) {
@@ -70,7 +75,7 @@
             }
         }
         Write-Host ''
-        Write-Host 'Done. Open a NEW Claude Code session, then type: /pipeline <your full requirements>'
+        Write-Host "Done ($Lang). Open a NEW Claude Code session, then type: /pipeline <your full requirements>"
     }
     finally {
         if ($Tmp -and (Test-Path $Tmp)) { Remove-Item -Recurse -Force $Tmp }

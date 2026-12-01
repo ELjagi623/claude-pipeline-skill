@@ -9,12 +9,20 @@
 #   curl -fsSL https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.sh | bash
 #
 # Optional environment variables:
+#   PIPELINE_LANG      prompt language: zh (Chinese, default) or en (English)
 #   PIPELINE_REF       branch or tag to download in standalone mode (default: main)
 #   CLAUDE_CONFIG_DIR  Claude Code config directory (default: ~/.claude)
 set -euo pipefail
 
 REPO="ELjagi623/claude-pipeline-skill"
 REF="${PIPELINE_REF:-main}"
+LANG_CHOICE="${PIPELINE_LANG:-zh}"
+# The English files live under en/ in the repo; both languages install to the same place.
+case "$LANG_CHOICE" in
+  zh) PREFIX="" ;;
+  en) PREFIX="en/" ;;
+  *) echo "Error: PIPELINE_LANG must be 'zh' or 'en' (got '$LANG_CHOICE')." >&2; exit 1 ;;
+esac
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 FILES=(
   "skills/pipeline/SKILL.md"
@@ -33,17 +41,17 @@ SRC=""
 SCRIPT_PATH="${BASH_SOURCE[0]:-}"
 if [ -n "$SCRIPT_PATH" ] && [ -f "$SCRIPT_PATH" ]; then
   DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
-  [ -f "$DIR/skills/pipeline/SKILL.md" ] && SRC="$DIR"
+  [ -f "$DIR/${PREFIX}skills/pipeline/SKILL.md" ] && SRC="$DIR"
 fi
 
 if [ -z "$SRC" ]; then
   command -v curl >/dev/null 2>&1 || { echo "Error: curl is required for standalone install." >&2; exit 1; }
   SRC="$(mktemp -d)"
   trap 'rm -rf "$SRC"' EXIT
-  echo "Downloading $REPO@$REF ..."
+  echo "Downloading $REPO@$REF ($LANG_CHOICE) ..."
   for f in "${FILES[@]}"; do
-    mkdir -p "$SRC/$(dirname "$f")"
-    curl -fsSL "https://raw.githubusercontent.com/$REPO/$REF/$f" -o "$SRC/$f"
+    mkdir -p "$SRC/$PREFIX$(dirname "$f")"
+    curl -fsSL "https://raw.githubusercontent.com/$REPO/$REF/$PREFIX$f" -o "$SRC/$PREFIX$f"
   done
 fi
 
@@ -55,7 +63,7 @@ for f in "${FILES[@]}"; do
     cp "$to" "$to.bak.$STAMP"
     echo "Backed up existing $to"
   fi
-  cp "$SRC/$f" "$to"
+  cp "$SRC/$PREFIX$f" "$to"
   echo "Installed $to"
 done
 
@@ -68,4 +76,4 @@ for f in "${LEGACY[@]}"; do
 done
 
 echo
-echo "Done. Open a NEW Claude Code session, then type: /pipeline <your full requirements>"
+echo "Done ($LANG_CHOICE). Open a NEW Claude Code session, then type: /pipeline <your full requirements>"

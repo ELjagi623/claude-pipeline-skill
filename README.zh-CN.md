@@ -72,6 +72,9 @@
 
 安装位置是用户级配置目录 `~/.claude/`，装一次所有项目都能用。已存在的同名文件会先自动备份为 `*.bak.<时间戳>`。
 
+> [!NOTE]
+> 本 skill 有两个语言版本：中文版在 `skills/pipeline/`（下面的命令默认安装它），全英文版在 `en/skills/pipeline/`（安装时设置 `PIPELINE_LANG=en`，命令见[英文 README](README.md#install)）。两者装到同一位置，同一时间只能用一个；流水线跑到一半不要切换语言，两个版本在 `.pipeline/` 里用的字段名不同。
+
 ### 方式一：一行命令（推荐）
 
 **macOS / Linux**
@@ -232,7 +235,7 @@ agent 之间**传路径，不传全文**：消息里只有指令和文件路径�
 | `LIMIT_WEEK` | `SKILL.md` | 90% | 周额度超过它就暂停 |
 | `model` | 各 agent 文件头部 | `inherit` | 例如改成 `sonnet` 以节省成本 |
 
-安装脚本还支持两个环境变量：`PIPELINE_REF`（指定下载的分支或标签，默认 `main`）和 `CLAUDE_CONFIG_DIR`（Claude Code 配置目录，默认 `~/.claude`）。
+安装脚本还支持三个环境变量：`PIPELINE_LANG`（提示词语言，`zh` 或 `en`，默认 `zh`）、`PIPELINE_REF`（指定下载的分支或标签，默认 `main`）和 `CLAUDE_CONFIG_DIR`（Claude Code 配置目录，默认 `~/.claude`）。
 
 ## 更新与卸载
 
