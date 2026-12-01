@@ -37,7 +37,7 @@ Each sub-agent has its own **independent context window**. Without `/pipeline`, 
 
 - **Opt-in, truly**: runs only when you type `/pipeline`. The three roles live inside the skill folder and are not registered as global sub-agents, so a normal session has no pipeline agent to delegate to.
 - **Orchestrator-led**: the main agent decides what happens and when. Sub-agents execute and advise; the orchestrator can adopt or reject their advice, and every call is logged in `DECISIONS.md`.
-- **Role isolation**: the orchestrator only dispatches; the tester cannot modify source code, so validation stays independent.
+- **Role isolation**: the orchestrator only dispatches; the tester is told never to modify source code (a prompt rule, not a tool restriction), so validation stays independent.
 - **Cheap, batched testing (v1.3.0)**: stages are grouped into test batches planned up front. Developers ship an `acceptance` script, testers only fill the gaps it leaves, and failures are retested selectively. See [Token-efficient testing](#token-efficient-testing).
 - **Independent contexts**: each sub-agent works in its own conversation; the orchestrator only receives a four-line handoff.
 - **Reuse with automatic rotation**: agents are reused to keep context. A sub-agent that detects its context was auto-compacted reports it, and the orchestrator swaps in a fresh one. Testers are reused within a batch and replaced between batches.
@@ -237,7 +237,6 @@ For the full architecture, communication protocol, context management, and desig
 | `LIMIT_5H_PARALLEL` | `SKILL.md` | 80% | 5-hour threshold used before dispatching two or more agents in parallel (parallel testers or a parallel development wave) |
 | `PARALLEL_MAX` | `SKILL.md` | 2 | Max developers running at once in a parallel wave (parallel mode only) |
 | `LIMIT_WEEK` | `SKILL.md` | 90% | Pause above this weekly usage |
-| `model` | header of each agent file | `inherit` | For example set to `sonnet` to save cost |
 
 The install scripts also honor three environment variables: `PIPELINE_LANG` (`en` or `zh`, default `zh`), `PIPELINE_REF` (branch or tag to download, default `main`) and `CLAUDE_CONFIG_DIR` (Claude Code config directory, default `~/.claude`).
 

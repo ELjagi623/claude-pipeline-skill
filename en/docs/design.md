@@ -13,7 +13,7 @@ Handing a complete set of project requirements to an AI to finish in one go usua
 2. **No independent acceptance**: whoever writes the code tests it, and easily ends up "feeling good about their own work".
 3. **It can't run for long**: once a project gets big, the context fills up, and after an interruption it is hard to pick up again.
 
-The idea of this workflow is to **divide the work like a small development team**: a "project manager" that only orchestrates, plus three "team members" for planning, development, and testing, each with its own context, moving forward stage by stage, where every stage has to pass independent testing before moving on to the next.
+The idea of this workflow is to **divide the work like a small development team**: a "project manager" that only orchestrates, plus three "team members" for planning, development, and testing, each with its own context, moving forward stage by stage. Stages are tested independently in batches, and a stage counts as done only after it passes.
 
 ---
 
@@ -47,7 +47,7 @@ flowchart TB
 
 - The **main agent** is the very session where you type `/pipeline`. The command loads `SKILL.md`, which switches it into the orchestrator identity.
 - All **three sub-agents** are created automatically by the main agent; you don't need to open conversations by hand. Each sub-agent has its **own context window**, and its working process doesn't spill into the main agent's context.
-- All agents work in **the same project directory**, and the `.pipeline/` folder is where they hand long content to each other.
+- All agents work in **the same project directory** (parallel mode additionally uses git worktrees, see item 7 of the appendix), and the `.pipeline/` folder is where they hand long content to each other.
 
 ---
 
@@ -56,9 +56,9 @@ flowchart TB
 | Role | File | Responsibility | Available tools | Explicitly forbidden |
 |---|---|---|---|---|
 | Orchestrator (main agent) | `skills/pipeline/SKILL.md` | Dispatches work, judges results, records progress, reports to the user | All (but by the rules, used only for orchestration) | Writing business code, writing tests, fixing bugs, changing the plan |
-| Planner | `skills/pipeline/roles/planner.md` | **On standby throughout**. A, new: breaks the PRD into stages executed in order, each with a clear scope, dependencies, and **verifiable acceptance criteria**; B, import: converts the user's plan into the standard format, only filling in what is missing; C, adjust: when development is stuck, changes the approach, reorders, splits, or descopes | General-purpose sub-agent (constrained by its prompt) | Modifying project source code, modifying the user's original PRD and plan, asking questions during the execution phase |
-| Developer | `skills/pipeline/roles/developer.md` | Implements only one stage at a time; finds root causes from test reports and fixes them | All | Overstepping into work of later stages, changing tests to get around failures, changing the plan |
-| Tester | `skills/pipeline/roles/tester.md` | Verifies the acceptance criteria one by one, runs regression tests, returns PASS/FAIL | General-purpose sub-agent (constrained by its prompt) | Modifying any source code (may only write test files and reports) |
+| Planner | `skills/pipeline/roles/planner.md` | **On standby throughout**. A, new: breaks the PRD into stages executed in order, each with a clear scope, dependencies, and **verifiable acceptance criteria**; B, import: converts the user's plan into the standard format, only filling in what is missing; C, adjust: when development is stuck, changes the approach, reorders, splits, or descopes; D, add parallel info: in parallel mode, adds "File scope" and "Waves" to an existing plan | General-purpose sub-agent (constrained by its prompt) | Modifying project source code, modifying the user's original PRD and plan, asking questions during the execution phase |
+| Developer | `skills/pipeline/roles/developer.md` | Implements only one stage at a time and ships the `acceptance` script; finds root causes from test reports and fixes them; resolves merge conflicts in parallel mode | All | Overstepping into work of later stages, changing tests to get around failures, changing the plan |
+| Tester | `skills/pipeline/roles/tester.md` | Runs `acceptance` first, verifies only the acceptance criteria it doesn't cover, runs the regression tests once, returns PASS/FAIL | General-purpose sub-agent (constrained by its prompt) | Modifying any source code (may only write test files and reports) |
 
 **Why can't the tester agent modify source code?** Once it can, it tends to "just fix" problems along the way, and acceptance is no longer independent. It only reports the problems it finds and leaves the fixing to development; that keeps responsibilities clear.
 
@@ -80,16 +80,19 @@ flowchart TD
     Q -- Yes --> U[Ask the user everything at once<br/>with recommended answers] --> Q2[Planner agent finalizes]
     Q -- No --> S
     Q2 --> S([Plan final, unattended execution starts automatically])
-    S --> D["Take the next stage in execution order: develop"]
+    S --> BT[Main agent splits the test batches]
+    BT --> D["Take the next stage in execution order: develop"]
     D --> E{Development result}
-    E -- DONE --> F["Test (round R)"]
+    E -- DONE --> W{Whole batch developed?}
     E -- BLOCKED --> X
+    W -- No --> D
+    W -- Yes --> F["Batch test (round R)"]
     F --> G{Test result}
     G -- PASS --> H{Any stage left to do?}
     H -- Yes --> D
     H -- No --> Z[Wrap-up: write SUMMARY.md]
     G -- FAIL --> I{Stuck?<br/>3 fix rounds used up / same failure two rounds in a row<br/>/ developer says it can't be resolved}
-    I -- No --> J[Developer agent fixes] --> F
+    I -- No --> J[Developer agent fixes everything together] -- retest failed items only --> F
     I -- Yes --> X{Replanned fewer than 2 times?}
     X -- Yes --> PC[Planner agent mode C<br/>change approach / reorder / split / descope] --> NEW[Switch to a new developer agent] --> H
     X -- No --> PART[Mark partially done or skipped<br/>add to For you to handle] --> H
@@ -101,7 +104,7 @@ A few key constraints:
 - **After each stage, the project should be able to run and be tested**: the planner agent is required to lay the foundation first and then do the outer layers, with later stages only building on top of earlier ones.
 - **Two phases**: the user can be asked only during the planning phase (the "Ask the user" node in the flowchart comes only before the plan is final); not a single question is asked during the execution phase. See section 8.
 - **Progress follows the execution order and dependencies**: stages have fixed IDs (P1, P2…), and each stage states its dependencies. When the order is adjusted, the main agent only takes stages whose dependencies are all complete.
-- **Two layers of caps**: each stage gets at most 3 fix rounds (`MAX_FIX`) and at most 2 replans (`MAX_REPLAN`). When a cap is reached, the current state is accepted, the remaining issues are recorded, and other stages continue, to avoid burning tokens in an endless loop.
+- **Two layers of caps**: each test batch gets at most 3 fix rounds (`MAX_FIX`), and each stage at most 2 replans (`MAX_REPLAN`). When a cap is reached, the current state is accepted, the remaining issues are recorded, and other stages continue, to avoid burning tokens in an endless loop.
 
 ---
 
@@ -111,8 +114,8 @@ A few key constraints:
 
 | Direction | Channel | What is passed |
 |---|---|---|
-| Main → sub (new) | The **initial prompt** given when creating the sub-agent | Task, stage, paths of files to read, where to write the report |
-| Main → sub (reuse) | **SendMessage** to an existing sub-agent | The next stage's task, or the path of a failure report |
+| Main → sub (new) | The **initial prompt** given when creating the sub-agent | Role preamble (tells it to read its role file first) + task message |
+| Main → sub (reuse) | **SendMessage** to an existing sub-agent | The task message only: the next stage, a retest, or the paths of failure reports |
 | Sub → main | The **last reply** when the sub-agent finishes | A **handoff** in a fixed format |
 | Between everyone | The **shared folder** `.pipeline/` | Long content such as the original requirements, plan, progress, and stage reports |
 
@@ -133,11 +136,11 @@ Messages contain only **instructions and file paths**; long content always goes 
 
 Fixed content goes into the **role files**, which each sub-agent reads once before starting: which files to read, fixed paths and report naming, project root = working directory, running unattended without asking questions, red lines, report and handoff formats, and what to do after compaction. So each task message only states **what changes**:
 
-1. the task type (develop a new stage / fix / test; for the planner agent: new / import / adjust)
+1. the task type (developer agent: develop a new stage / fix / resolve a merge conflict; planner agent: new / import / adjust / add parallel info; test messages have no task type)
 2. the stage ID and name (for testing: batch, scope, round)
 3. failure report paths (when fixing)
-4. the "Notes" from the upstream handoff (included only if there are any, otherwise the whole line is omitted)
-5. the code directory (only when it differs from the root); defaults from the role files (such as the test checklist cap or time budget) are stated only when they are being changed
+4. the "Notes" from the upstream handoff; test messages also list known remaining issues (each included only if there are any, otherwise the whole line is omitted)
+5. the code directory (only when it differs from the root); defaults from the role files (such as the test checklist cap or time budget) are stated only when they are being changed; in parallel mode, development tasks also get a "Worktree" and a "Report location"
 
 Example (reusing the developer agent for a new stage):
 
@@ -167,9 +170,9 @@ Example (retest still failing):
 
 ```
 Status: FAIL
-Report: .pipeline/reports/P3-test-2.md
-Key files: src/stats.js:42 — statistics for months spanning two years are 0; src/stats.js:57 — error on empty data
-Notes: Same failures as last round: 1 (statistics for months spanning two years are 0); all regression tests pass
+Report: .pipeline/reports/B1-test-2-data.md
+Key files: src/stats.js:42 — statistics for months spanning two years are 0 (P3); src/stats.js:57 — error on empty data (P3)
+Notes: Same failures as last round: 1 (statistics for months spanning two years are 0); 0 unverified items
 ```
 
 How the main agent handles it:
@@ -190,10 +193,12 @@ How the main agent handles it:
 ├─ DECISIONS.md             record of decisions made autonomously (appended by the planner / developer agents and the orchestrator)
 ├─ PROGRESS.md              progress — the single source of truth, including the plan adjustment log, remaining issues, and "For you to handle" (written by the orchestrator)
 ├─ SUMMARY.md               final delivery summary (written by the orchestrator at wrap-up)
+├─ wt/                      parallel mode only: the integration directory and each stage's git worktree (removed after use)
 └─ reports/
    ├─ P1-dev.md             P1 development report (written by the developer agent, appended to when fixing)
-   ├─ P1-test-1.md          P1 round 1 test report (written by the tester agent)
-   ├─ P1-test-2.md          P1 round 2 test report (retest)
+   ├─ B1-test-1-data.md     batch B1 round 1 test report, scope "Data & API" (written by the tester agent)
+   ├─ B1-test-1-ui.md       same round, scope "UI & visual" (a project without a UI has only B1-test-1-all.md)
+   ├─ B1-test-2-data.md     round 2 retest report (only scopes with failed items are dispatched)
    └─ ...
 ```
 
@@ -207,7 +212,7 @@ Once set, stage IDs (P1, P2…) never change; stages created by splitting use P3
 
 ### 6.1 Sub-agent reuse and rotation
 
-Developer and tester agents are **reused across stages by default**: after testing stage one, stage two goes to the same tester agent, which remembers the existing tests and the regression scope; the developer agent likewise remembers the code it wrote.
+The developer agent is **reused across stages by default**: stage two goes to the developer agent that wrote stage one, which remembers its own code and also fixes the failures found by batch testing. Tester agents are **reused only within a batch**: retests go to the same one, and a new batch gets a new one. Parallel mode is the exception: each stage gets its own new developer agent.
 
 However, the main agent **can't see how much context a sub-agent has used**, so it has no way to judge precisely that one is "almost full". A sub-agent that is nearly full gets compacted automatically and won't overflow, but after a few compactions details are lost and quality drops.
 
@@ -218,7 +223,8 @@ On top of that there are a few rule-based safety nets; if any of these condition
 | Rotation condition | Reason |
 |---|---|
 | The sub-agent reports "context was compacted" | Compaction has actually happened and details may be lost, so the next task goes to a new agent |
-| It has served 3 consecutive stages (`ROTATE_EVERY`) | Proactively prevents context bloat and repeated compaction |
+| A developer agent has served 3 consecutive stages (`ROTATE_EVERY`) | Proactively prevents context bloat and repeated compaction |
+| A new test batch starts (tester agents only) | Reuse stays within a batch, so context doesn't pile up across batches |
 | SendMessage fails / the agent can't be found | The agent is no longer available |
 | Its replies show that it has forgotten things, answers miss the point, or quality has dropped | The context has already degraded |
 | The run is resumed with `/pipeline continue` in a new session | The agents of the old session can't be carried over |
@@ -228,7 +234,7 @@ The planner agent doesn't take part in rotation and is **on standby throughout**
 
 A new agent has no history, but it can read the plan, progress, and earlier reports in `.pipeline/`, so **rotation is very cheap** — this is the payoff for insisting on "write state to files".
 
-To counter the inertia that reuse brings, the prompts of both agents require: **for every new stage, re-read the plan first instead of relying on memory**; the tester agent must also **verify from scratch and must not assume something is fine because it was tested before**.
+To counter the inertia that reuse brings, the developer role requires that **for every task, the current content of the stage in PLAN.md is re-read instead of relying on memory**; tester agents are replaced between batches, and a retest re-verifies each failed item listed in the previous round's report.
 
 ### 6.2 The main agent's own context
 
@@ -241,7 +247,7 @@ To counter the inertia that reuse brings, the prompts of both agents require: **
 ## 7. On/off switch design
 
 - The header of `SKILL.md` sets `disable-model-invocation: true`: **it is triggered only when the user types `/pipeline` themselves**; the model won't decide to enable it on its own.
-- The descriptions of all three sub-agents say "for use by the /pipeline pipeline only; do not call proactively in other situations", so ordinary sessions won't misuse them.
+- The three roles are not registered as global sub-agents. They are just files in this skill's `roles/` directory, and each one opens by saying that nothing in it is to be carried out unless the orchestrator has explicitly dispatched the agent. So ordinary sessions won't misuse them (see section 3).
 - So when `/pipeline` isn't used, the whole thing is completely off; to use it, one command turns it on.
 
 | Command | Effect |
@@ -249,6 +255,7 @@ To counter the inertia that reuse brings, the prompts of both agents require: **
 | `/pipeline` | Automatically finds the PRD and development plan in the project and starts the pipeline |
 | `/pipeline <file paths…>` | Starts the pipeline with the specified PRD / plan files |
 | `/pipeline <full requirements>` | With no files, starts the pipeline from requirements in text |
+| `/pipeline parallel …` | Starts the pipeline and asks for parallel mode (see item 7 of the appendix) |
 | `/pipeline status` | Only shows progress, dispatches nothing |
 | `/pipeline stop` | Pauses and records it in PROGRESS.md |
 | `/pipeline continue` | Resumes from the next step recorded in PROGRESS.md |
@@ -296,11 +303,11 @@ The worst thing that can happen to a fix loop is "fixing forever and never passi
 | Sign of being stuck | Where it shows |
 |---|---|
 | The developer agent returns `BLOCKED` | The status line of the handoff |
-| Still FAIL after 3 fix rounds (`MAX_FIX`) | The number of test rounds |
+| The same batch is still FAIL after 3 fix rounds (`MAX_FIX`) | The number of test rounds |
 | The same failure appears two rounds in a row (fixing made no progress) | "Same failures as last round: N" in the test handoff |
 | The developer agent says it can't resolve the same problem and suggests changing the approach | The "Notes" of the development handoff |
 
-When stuck, the main agent stops fixing and hands the development report, every round's test reports, and the failure history to the planner agent (mode C). The planner agent first works out where it is stuck, then chooses the most suitable kind of adjustment (they can be combined) and edits PLAN.md directly:
+When stuck, the main agent stops fixing and calls the planner agent (mode C); the task message states only the stuck stages and the reason. The planner agent reads the development reports, every round's test reports, and the progress itself, first works out where it is stuck, then chooses the most suitable kind of adjustment (they can be combined) and edits PLAN.md directly:
 
 | Kind of adjustment | When it applies |
 |---|---|
@@ -309,7 +316,7 @@ When stuck, the main agent stops fixing and hands the development report, every 
 | **Split** | The stage is too big, with one part doable and another stuck: split it into P3a and P3b and do the doable part first |
 | **Descope** | It really can't be done: narrow the scope, keep the core features, and write the rest into "Follow-ups for the user" |
 
-After the adjustment, the main agent syncs the execution order, **switches to a new developer agent** to carry out the new approach, and moves on. Each stage is replanned at most 2 times (`MAX_REPLAN`; coming back to retry after a postponement counts too); if it still fails, it is marked "Partially done" or "Skipped", written into "For you to handle", and the other stages continue. Every adjustment is recorded in the "Plan adjustment log" and finally summarized in SUMMARY.md.
+After the adjustment, the main agent syncs the execution order, closes the current batch, re-splits the batches whose testing has not started, **switches to a new developer agent** to carry out the new approach, and moves on. Each stage is replanned at most 2 times (`MAX_REPLAN`; coming back to retry after a postponement counts too); if it still fails, it is marked "Partially done" or "Skipped", written into "For you to handle", and the other stages continue. Every adjustment is recorded in the "Plan adjustment log" and finally summarized in SUMMARY.md.
 
 ### 8.4 Other places where it would otherwise stop
 
@@ -331,7 +338,7 @@ The AI doesn't decide the following and doesn't carry them out. When it runs int
 
 ### 8.6 What to read when you wake up
 
-After all stages have been handled, the orchestrator writes `.pipeline/SUMMARY.md`, which contains: how to run it, the result of each stage (done / partially done / skipped), the plan adjustment log, "For you to handle" sorted by importance, known remaining issues, and the key decisions made on your behalf.
+After all stages have been handled, the orchestrator writes `.pipeline/SUMMARY.md`, which contains: how to run it, the result of each stage (done / partially done / skipped), the plan adjustment log, "For you to handle" sorted by importance, known remaining issues, and the key decisions made on your behalf; in parallel mode it also gives the integration branch name and how to merge it.
 
 ### 8.7 Things outside the flow that can still stall it
 
@@ -345,7 +352,7 @@ The skill doesn't control these two situations; set them up before running:
 Hitting the quota limit would stop the pipeline halfway, and by then the main agent itself might be unable to do anything, so it has to stop **in advance**.
 
 - **When to check**: there must be a fresh reading (`get_usage`) before every task dispatch. It usually goes in the same message as the PROGRESS.md update after receiving a sub-agent's result, so it adds almost no turns; a single call returns about a few hundred tokens (estimate).
-- **Thresholds**: pause when 5-hour usage > `LIMIT_5H` (90%); use the stricter `LIMIT_5H_PARALLEL` (80%) when two tester agents are about to be dispatched in parallel, because several long tasks running at once use up the quota quickly; pause when any weekly usage > `LIMIT_WEEK` (90%).
+- **Thresholds**: pause when 5-hour usage > `LIMIT_5H` (90%); use the stricter `LIMIT_5H_PARALLEL` (80%) when two or more agents are about to be dispatched at once (parallel testers or a parallel development wave), because several long tasks running at once use up the quota quickly; pause when any weekly usage > `LIMIT_WEEK` (90%).
 - **Pausing**: the result in hand is recorded as usual; a one-shot job is created with `CronCreate`, timed at the reset time of the window that is over the limit (the latest if several are), rounded up to the minute plus 1 minute, plus 2 more minutes if it lands on the hour or half hour (one-shot jobs may fire up to 90 seconds early at those two points). To convert UTC to the scheduler's time zone, the local time from the command line isn't used; instead, a probe job that runs every minute is created, the next run time it returns is compared with the current UTC time to get the offset, and the probe job is then deleted (in practice we have seen the `TZ` environment variable disagree with the system time zone, putting the command-line time off by more than ten hours). The current step in PROGRESS.md is recorded as "Waiting for quota", and **the status stays "Running"**.
 - **Waking up**: it is the same conversation, so sub-agents can still be reused. The quota is re-checked first, and if it is still over the limit, a new job is scheduled.
 - **Hitting the limit midway**: when a sub-agent returns because of a quota error, it is treated as over the limit; after waking up, the same agent is told to carry on, and this doesn't count as a fix round.
@@ -359,23 +366,23 @@ Hitting the quota limit would stop the pipeline halfway, and by then the main ag
 
 | Parameter | Location | Default | Description |
 |---|---|---|---|
-| `MAX_FIX` | `SKILL.md`, iron rule 5 | 3 | Maximum fix rounds per stage; once reached, the planner agent replans |
+| `MAX_FIX` | `SKILL.md`, iron rule 5 | 3 | Maximum fix rounds per test batch; once reached, the planner agent replans |
 | `MAX_REPLAN` | `SKILL.md`, iron rule 5 | 2 | Maximum replans per stage; once reached, it is recorded as a remaining issue |
-| `ROTATE_EVERY` | `SKILL.md`, reuse rules | 3 | How many consecutive stages a sub-agent serves before being replaced |
+| `ROTATE_EVERY` | `SKILL.md`, reuse rules | 3 | How many consecutive stages a developer agent serves before being replaced (tester agents are replaced between batches) |
 | `TEST_BATCH` | `SKILL.md`, efficient testing rules | 3 | How many stages make up a test batch, split by the main agent after the plan is final |
 | `LIMIT_5H` / `LIMIT_5H_PARALLEL` | `SKILL.md`, quota check | 90% / 80% | 5-hour quota pause thresholds; the latter applies before dispatching two or more agents at once (parallel testers or a parallel development wave) |
 | `PARALLEL_MAX` | `SKILL.md`, iron rules | 2 | Maximum developer agents running at the same time within one wave in parallel mode |
 | `LIMIT_WEEK` | `SKILL.md`, quota check | 90% | Weekly quota pause threshold |
-| `model` | Header of each agent file | `inherit` | Can be changed to `sonnet` / `haiku` and so on to save cost |
-| `tools` | Header of each agent file | See section 3 | Restricts the tools a sub-agent can use |
+
+The role files are plain Markdown, with no header settings such as `model` or `tools`.
 
 ---
 
 ## 10. Known limitations
 
 - **Cost**: multiple stages and multiple test rounds consume a lot of tokens, more noticeably for bigger projects.
-- **The constraints are "soft"**: rules such as "the orchestrator does no work" and "testing doesn't modify source code" are written in prompts; models usually follow them, but they aren't enforced in code (the tester agent's tools have had Edit removed, which counts as a partial hard restriction).
-- **The main agent can't sense how much context a sub-agent has used**, and can only rotate by rules.
+- **The constraints are "soft"**: rules such as "the orchestrator does no work" and "testing doesn't modify source code" are written in prompts; models usually follow them, but they aren't enforced in code (the tester agent is a general-purpose sub-agent with no tool-level restriction).
+- **The main agent can't sense how much context a sub-agent has used**, so rotation relies on the sub-agents' compaction reports and fixed rules.
 - **Quota checks happen only between tasks** (see 8.8): a long task can still hit the limit midway; reading the quota depends on a Claude desktop app tool; the scheduled wake-up requires the app to stay open and the computer not to sleep.
 - **Sub-agents can't communicate directly** or ask questions midway; all information goes through the main agent and files.
 - **Plan quality sets the ceiling**: if the requirements themselves are vague, the planner agent can only make assumptions, so it is best to spell out features, tech stack preferences, and ways of acceptance as clearly as possible in the requirements.
