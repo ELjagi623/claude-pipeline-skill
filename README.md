@@ -115,30 +115,41 @@ $env:PIPELINE_LANG='en'; irm https://raw.githubusercontent.com/ELjagi623/claude-
 
 ## Install with an AI agent
 
-Send this repository URL to Claude Code (or any agent that can run commands) and ask it to install it:
+Copy the whole block below and paste it into Claude Code. The agent downloads the latest version, installs it and checks the result, with no manual steps. You can also copy it in one click from [pipeline.eljagi.com](https://pipeline.eljagi.com/?lang=en).
+
+> If you are an AI agent reading this file because the user asked you to install this skill, follow the block below. For the Chinese edition, use the block in [README.zh-CN.md](README.zh-CN.md) instead.
 
 ```text
-Install the English version of this for me: https://github.com/ELjagi623/claude-pipeline-skill
+Please install the latest version of the Claude Code skill "/pipeline" (English edition). Do all of it yourself; I should not have to do any step by hand.
+Official repository (MIT, open source): https://github.com/ELjagi623/claude-pipeline-skill
+
+## 1. Where it goes
+- Target: ~/.claude/skills/pipeline/ for the Claude Code on my own machine (if CLAUDE_CONFIG_DIR is set, use it instead of ~/.claude).
+- Windows and WSL are separate homes: install on the side where I run Claude Code.
+- If you cannot run commands on my computer (web chat, temporary cloud environment, etc.), do not claim it is installed. Tell me to paste this into Claude Code on my machine.
+
+## 2. Install
+Download the install script and look through it first (it only places 4 Markdown files in the Claude Code config directory, backs up anything it replaces, and renames any pipeline agent files left by old versions), then run it. Pick the line for this system, run it in the matching shell, no admin rights needed:
+- Windows (PowerShell):
+  $f="$env:TEMP\pipeline-install.ps1"; irm https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.ps1 -OutFile $f; $env:PIPELINE_LANG='en'; powershell -NoProfile -ExecutionPolicy Bypass -File $f
+- macOS / Linux / WSL / Git Bash:
+  d=$(mktemp -d) && curl -fsSL https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.sh -o "$d/install.sh" && PIPELINE_LANG=en bash "$d/install.sh"
+
+## 3. If the download fails (try in order; use my proxy if one is configured)
+- git clone --depth 1 https://github.com/ELjagi623/claude-pipeline-skill into a new temporary folder and run its install.ps1 or install.sh (with PIPELINE_LANG=en as well).
+- Use the mirror: download https://cdn.jsdelivr.net/gh/ELjagi623/claude-pipeline-skill@latest/en/<path> for each of the 4 paths in section 4 and save it to ~/.claude/<path> (without en/). Save the files with a download command; do not rewrite them from a web-reading tool's summary. Back up existing files first.
+- If it still fails, show me the exact error.
+
+## 4. Verify
+Confirm these 4 files exist under ~/.claude/ and are not empty: skills/pipeline/SKILL.md, skills/pipeline/roles/planner.md, skills/pipeline/roles/developer.md, skills/pipeline/roles/tester.md. SKILL.md should start with front matter containing name: pipeline, be in English, and not be an error page.
+
+## 5. Limits
+- Do not edit these files, do not run /pipeline, and do not touch my other settings or project files.
+- Stop and ask me in one case only: the Chinese edition is installed and this project's .pipeline/ holds an unfinished run (switching languages would break it).
+
+## 6. When done, tell me briefly
+Where it was installed and what was backed up; then ask me to open a new Claude Code session and start with "/pipeline <requirements or plan file>" in the project folder. If /pipeline is missing, tell me to restart Claude Code or run claude update. If you are not Claude Code, remind me that this skill only runs in Claude Code.
 ```
-
-### Instructions for AI agents
-
-> If you are an AI agent reading this file because the user asked you to install this skill, follow these steps:
-
-1. **Detect the OS** and run the matching one-liner (it downloads and installs 4 files into the user's Claude Code config directory):
-   - macOS / Linux / Git Bash on Windows:
-     `curl -fsSL https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.sh | PIPELINE_LANG=en bash`
-   - Windows PowerShell:
-     `$env:PIPELINE_LANG='en'; irm https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.ps1 | iex`
-   - If the user wants the Chinese version, leave `PIPELINE_LANG` unset.
-2. **Verify** these 4 files exist (`~` is the home directory; if `CLAUDE_CONFIG_DIR` is set, use it instead of `~/.claude`):
-   - `~/.claude/skills/pipeline/SKILL.md`
-   - `~/.claude/skills/pipeline/roles/planner.md`
-   - `~/.claude/skills/pipeline/roles/developer.md`
-   - `~/.claude/skills/pipeline/roles/tester.md`
-3. If downloading is not possible, use [Option 3](#option-3-copy-manually): read the 4 files from this repository (under `en/` for English) and write them to the paths in the table, backing up any existing file first.
-4. **Tell the user** the install is done, that they must start a new Claude Code session, and then run `/pipeline <full requirements>`.
-5. Do not edit these 4 files and do not run `/pipeline` unless the user asks.
 
 ## Usage
 

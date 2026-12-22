@@ -113,29 +113,41 @@ irm https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/insta
 
 ## 让 AI agent 帮你安装
 
-把这个仓库地址发给你的 Claude Code（或其他能执行命令的 AI agent），说一句「帮我安装这个」即可：
+复制下面整段发给你的 Claude Code，它会自己下载最新版、安装并检查，不需要你手动操作。也可以到 [pipeline.eljagi.com](https://pipeline.eljagi.com/?lang=zh) 首页一键复制。
+
+> 如果你是正在阅读本文件的 AI agent，且用户让你安装这个 skill，就按下面这段话执行。
 
 ```text
-https://github.com/ELjagi623/claude-pipeline-skill 帮我安装这个
+请帮我安装最新版的 Claude Code skill「/pipeline」（中文版）。全程由你自己完成，不用让我手动操作。
+官方仓库（MIT 开源）：https://github.com/ELjagi623/claude-pipeline-skill
+
+## 1. 装在哪里
+- 目标目录：我本机 Claude Code 的 ~/.claude/skills/pipeline/（设置了 CLAUDE_CONFIG_DIR 就用它代替 ~/.claude）。
+- Windows 和 WSL 是两套目录：我在哪边用 Claude Code，就装到哪边。
+- 如果你无法在我的电脑上执行命令（网页聊天、云端临时环境等），不要说装好了，直接告诉我把这段话发给本机的 Claude Code。
+
+## 2. 安装
+先下载安装脚本并看一眼内容（它只把 4 个 Markdown 文件放进 Claude Code 配置目录，覆盖前自动备份，旧版留下的 pipeline agent 文件会改名存档），再运行。按系统选一条，用对应的 shell 执行，不需要管理员权限：
+- Windows（PowerShell）：
+  $f="$env:TEMP\pipeline-install.ps1"; irm https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.ps1 -OutFile $f; $env:PIPELINE_LANG='zh'; powershell -NoProfile -ExecutionPolicy Bypass -File $f
+- macOS / Linux / WSL / Git Bash：
+  d=$(mktemp -d) && curl -fsSL https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.sh -o "$d/install.sh" && PIPELINE_LANG=zh bash "$d/install.sh"
+
+## 3. 下载失败时（依次尝试；本机有代理就用代理）
+- git clone --depth 1 https://github.com/ELjagi623/claude-pipeline-skill 到一个新的临时目录，运行里面的 install.ps1 或 install.sh（同样设置 PIPELINE_LANG=zh）。
+- 改用镜像：下载 https://cdn.jsdelivr.net/gh/ELjagi623/claude-pipeline-skill@latest/<路径>，<路径> 是第 4 节列出的 4 个，存到 ~/.claude/<路径>。用下载命令直接存文件（不要用网页读取工具转述后重写），已有同名文件先备份。
+- 仍然失败，就把报错原样告诉我。
+
+## 4. 检查
+确认 ~/.claude/ 下这 4 个文件都存在且非空：skills/pipeline/SKILL.md、skills/pipeline/roles/planner.md、skills/pipeline/roles/developer.md、skills/pipeline/roles/tester.md。SKILL.md 开头应含 name: pipeline，内容是中文，而不是报错网页。
+
+## 5. 注意
+- 不要修改这些文件，不要运行 /pipeline，不要改我的其他设置和项目文件。
+- 只有一种情况先停下问我：原来装的是英文版，而当前项目的 .pipeline/ 里有没跑完的流水线（换语言会接不上）。
+
+## 6. 完成后简短告诉我
+装到了哪里、备份了什么；然后让我新开一个 Claude Code 会话，在项目文件夹里输入「/pipeline 需求或计划文件」启动。如果找不到 /pipeline，让我重启 Claude Code 或运行 claude update。如果你不是 Claude Code，提醒我这个 skill 只能在 Claude Code 里运行。
 ```
-
-### 给 AI agent 的安装说明
-
-> 如果你是正在阅读本文件的 AI agent，用户希望你安装这个 skill，请按以下步骤执行：
-
-1. **判断系统**，运行对应的一条命令（会把 4 个文件下载并安装到用户的 Claude Code 配置目录）：
-   - macOS / Linux / Windows 上的 Git Bash：
-     `curl -fsSL https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.sh | bash`
-   - Windows PowerShell：
-     `irm https://raw.githubusercontent.com/ELjagi623/claude-pipeline-skill/main/install.ps1 | iex`
-2. **校验**下面 4 个文件都已存在（`~` 为用户主目录；若设置了环境变量 `CLAUDE_CONFIG_DIR`，则以它代替 `~/.claude`）：
-   - `~/.claude/skills/pipeline/SKILL.md`
-   - `~/.claude/skills/pipeline/roles/planner.md`
-   - `~/.claude/skills/pipeline/roles/developer.md`
-   - `~/.claude/skills/pipeline/roles/tester.md`
-3. 如果无法联网下载，改用[方式三](#方式三手动复制)：从本仓库读取这 4 个文件，按表格原样写入目标路径。写入前若目标文件已存在，先备份。
-4. **告诉用户**：安装完成，需要新开一个 Claude Code 会话，然后输入 `/pipeline <完整需求>` 启动。
-5. 不要修改这 4 个文件的内容，也不要运行 `/pipeline`，除非用户要求。
 
 ## 使用
 
